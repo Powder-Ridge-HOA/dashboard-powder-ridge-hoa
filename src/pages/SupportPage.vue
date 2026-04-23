@@ -168,8 +168,27 @@ async function submit() {
   background-color: var(--color-bg);
   color: var(--color-text);
   font-size: 0.875rem;
+  line-height: 1.5;
   font-family: var(--font-body);
   transition: border-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.support__input,
+.support__select {
+  /* Normalize heights so native <select> chrome matches <input> */
+  height: 2.5rem;
+}
+
+.support__select {
+  /* Neutralize default OS dropdown chrome so padding/height are predictable,
+     then draw our own chevron so it still reads as a dropdown. */
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2.25rem;
 }
 
 .support__input:focus,

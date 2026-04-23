@@ -8,7 +8,6 @@ import { RouterLink, useRoute } from 'vue-router';
 import { useAuth0 } from '@auth0/auth0-vue';
 import {
   LayoutDashboard,
-  ClipboardList,
   MessageSquare,
   CreditCard,
   UserCircle,
@@ -40,8 +39,7 @@ function toggleDarkMode() {
 interface NavItem { to: string; label: string; icon: unknown }
 
 const navItems: NavItem[] = [
-    { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/content-kit', label: 'Content Kit', icon: ClipboardList },
+  { to: '/', label: 'Overview', icon: LayoutDashboard },
   { to: '/support', label: 'Contact & Support', icon: MessageSquare },
   { to: '/billing', label: 'Billing', icon: CreditCard },
 ];

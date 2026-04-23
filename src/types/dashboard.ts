@@ -2,7 +2,6 @@ export type WidgetType =
   | 'siteAnalytics'
   | 'quickActions'
   | 'tutorials'
-  | 'helpfulLinks'
   | 'contentEditors';
 
 export interface QuickAction {
@@ -15,12 +14,6 @@ export interface TutorialVideo {
   title: string;
   url: string;
   category?: string;
-  description?: string;
-}
-
-export interface HelpfulLink {
-  label: string;
-  url: string;
   description?: string;
 }
 
@@ -48,22 +41,6 @@ export interface AnalyticsConfig {
   conversionPage?: string;
 }
 
-export interface ContentKitSection {
-  id: string;
-  label: string;
-  description: string;
-  enabled: boolean;
-  required: boolean;
-}
-
-export interface ContentKitConfig {
-  enabled: boolean;
-  sections: ContentKitSection[];
-  maxPersonalityPicks?: number;
-  welcomeMessage?: string;
-  completionEmailNotify?: boolean;
-}
-
 export interface DashboardConfig {
   clientId: string;
   clientName: string;
@@ -72,9 +49,7 @@ export interface DashboardConfig {
   enabledWidgets: string[];
   quickActions: QuickAction[];
   tutorialVideos: TutorialVideo[];
-  helpfulLinks: HelpfulLink[];
   contentEditors: ContentEditor[];
   billing?: BillingConfig;
   analytics?: AnalyticsConfig;
-  contentKit?: ContentKitConfig;
 }

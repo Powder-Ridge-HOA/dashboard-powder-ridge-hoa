@@ -4,7 +4,6 @@ import DashboardLayout from '@/components/layout/DashboardLayout.vue';
 import QuickActionsWidget from '@/components/widgets/QuickActionsWidget.vue';
 import AnalyticsWidget from '@/components/widgets/AnalyticsWidget.vue';
 import TutorialsWidget from '@/components/widgets/TutorialsWidget.vue';
-import LinksWidget from '@/components/widgets/LinksWidget.vue';
 import ContentEditorWidget from '@/components/widgets/ContentEditorWidget.vue';
 import config from '@/config/dashboard';
 
@@ -12,7 +11,6 @@ const widgetMap: Record<string, unknown> = {
   quickActions: QuickActionsWidget,
   siteAnalytics: AnalyticsWidget,
   tutorials: TutorialsWidget,
-  helpfulLinks: LinksWidget,
   contentEditors: ContentEditorWidget,
 };
 

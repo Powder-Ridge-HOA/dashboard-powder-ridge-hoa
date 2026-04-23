@@ -7,7 +7,6 @@ const config: DashboardConfig = {
   "clientEmail": "powderridgesecretary@gmail.com",
   "enabledWidgets": [
     "quickActions",
-    "helpfulLinks",
     "contentEditors"
   ],
   "quickActions": [
@@ -28,18 +27,6 @@ const config: DashboardConfig = {
     }
   ],
   "tutorialVideos": [],
-  "helpfulLinks": [
-    {
-      "label": "Live Site",
-      "url": "https://powderridgegrandmesa.com",
-      "description": "View your published website"
-    },
-    {
-      "label": "Sanity Studio",
-      "url": "https://studio.powderridgehoa.com",
-      "description": "Edit your content"
-    }
-  ],
   "contentEditors": [
     {
       "label": "Site Settings",
@@ -57,46 +44,9 @@ const config: DashboardConfig = {
     "internalRoutes": [
       "/analytics",
       "/billing",
-      "/content-kit",
       "/support"
     ],
     "conversionPage": "/contact"
-  },
-  "contentKit": {
-    "enabled": true,
-    "sections": [
-      {
-        "id": "your_business",
-        "label": "Your Business",
-        "description": "Business name, tagline, industry, location, years in business",
-        "enabled": true,
-        "required": true
-      },
-      {
-        "id": "brand_style",
-        "label": "Brand & Style",
-        "description": "Logo upload, brand personality, inspiration photos",
-        "enabled": true,
-        "required": true
-      },
-      {
-        "id": "practical_details",
-        "label": "Practical Details",
-        "description": "Phone, email, address, hours, social links",
-        "enabled": true,
-        "required": true
-      },
-      {
-        "id": "your_goals",
-        "label": "Your Goals",
-        "description": "Primary website goal, secondary goals, target audience",
-        "enabled": true,
-        "required": true
-      }
-    ],
-    "maxPersonalityPicks": 4,
-    "welcomeMessage": "",
-    "completionEmailNotify": true
   }
 };
 
