@@ -8,3 +8,6 @@ dist/
 
 # Local Netlify folder
 .netlify
+
+# Local schema dump from scripts/turso-schema.mjs — contains live data
+scripts/turso-schema.out

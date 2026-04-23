@@ -43,6 +43,8 @@ interface Invoice {
   paidAt?: number | null;
   hostedInvoiceUrl: string | null;
   invoicePdf?: string | null;
+  source?: 'stripe' | 'offline';
+  paymentMethod?: string | null;
 }
 
 interface PaymentMethod {
@@ -78,32 +80,124 @@ function capitalizeFirst(str: string) {
 }
 
 async function fetchBillingSummary() {
-  if (!billing?.stripeCustomerId) return;
-
   loading.value = true;
   error.value = null;
 
   try {
     const token = await getAccessTokenSilently();
-    const res = await fetch(
-      `/.netlify/functions/stripe-get-billing-summary?customerId=${billing.stripeCustomerId}`,
-      { headers: { Authorization: `Bearer ${token}` } }
+    const headers = { Authorization: `Bearer ${token}` };
+
+    // Fetch Stripe (if configured) + offline invoices (always) in parallel.
+    // Each request fails independently so a broken Stripe config doesn't
+    // hide offline invoices and vice versa.
+    const stripePromise = billing?.stripeCustomerId
+      ? fetch(
+          `/.netlify/functions/stripe-get-billing-summary?customerId=${billing.stripeCustomerId}`,
+          { headers },
+        )
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`Stripe ${res.status}`);
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Stripe error');
+            return data;
+          })
+          .catch((err) => {
+            console.warn('[billing] stripe fetch failed:', err);
+            return null;
+          })
+      : Promise.resolve(null);
+
+    const offlinePromise = billing?.showOfflineInvoices
+      ? fetch(
+          `/.netlify/functions/get-offline-invoices?clientId=${encodeURIComponent(config.clientId)}`,
+          { headers },
+        )
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`Offline ${res.status}`);
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Offline error');
+            return data as { outstanding: OfflineInvoiceRaw[]; paid: OfflineInvoiceRaw[] };
+          })
+          .catch((err) => {
+            console.warn('[billing] offline fetch failed:', err);
+            return null;
+          })
+      : Promise.resolve(null);
+
+    const [stripeData, offlineData] = await Promise.all([stripePromise, offlinePromise]);
+
+    // Merge Stripe + offline into the two unified lists, sorted by most-recent first.
+    const mergedPending: Invoice[] = [];
+    const mergedPaid: Invoice[] = [];
+
+    if (stripeData) {
+      subscription.value = stripeData.subscription || null;
+      paymentMethod.value = stripeData.paymentMethod || null;
+      for (const inv of stripeData.pendingCharges || []) {
+        mergedPending.push({ ...inv, source: 'stripe' });
+      }
+      for (const inv of stripeData.recentPayments || []) {
+        mergedPaid.push({ ...inv, source: 'stripe' });
+      }
+    }
+
+    if (offlineData) {
+      for (const o of offlineData.outstanding || []) mergedPending.push(mapOffline(o));
+      for (const o of offlineData.paid || []) mergedPaid.push(mapOffline(o));
+    }
+
+    mergedPending.sort(
+      (a, b) => (b.dueDate || b.created || 0) - (a.dueDate || a.created || 0),
+    );
+    mergedPaid.sort(
+      (a, b) => (b.paidAt || b.created || 0) - (a.paidAt || a.created || 0),
     );
 
-    if (!res.ok) throw new Error('Failed to load billing data');
+    pendingCharges.value = mergedPending;
+    recentPayments.value = mergedPaid;
 
-    const data = await res.json();
-    if (!data.success) throw new Error(data.error || 'Unknown error');
-
-    subscription.value = data.subscription;
-    pendingCharges.value = data.pendingCharges || [];
-    recentPayments.value = data.recentPayments || [];
-    paymentMethod.value = data.paymentMethod;
+    if (!stripeData && !offlineData) {
+      throw new Error('Unable to reach billing data sources.');
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to load billing data';
   } finally {
     loading.value = false;
   }
+}
+
+interface OfflineInvoiceRaw {
+  id: string;
+  number: string | null;
+  amount: number;
+  currency: string;
+  description: string | null;
+  status: string;
+  created: number;
+  dueDate: number | null;
+  sentDate: number | null;
+  paidAt: number | null;
+  paymentMethod: string | null;
+  paymentNotes: string | null;
+  invoicePdf: string | null;
+  hostedInvoiceUrl: string | null;
+}
+
+function mapOffline(o: OfflineInvoiceRaw): Invoice {
+  return {
+    id: `offline-${o.id}`,
+    number: o.number,
+    amount: o.amount,
+    currency: o.currency || 'usd',
+    description: o.description,
+    created: o.sentDate || o.created,
+    dueDate: o.dueDate,
+    paidAt: o.paidAt,
+    hostedInvoiceUrl: o.hostedInvoiceUrl,
+    invoicePdf: o.invoicePdf,
+    source: 'offline',
+    paymentMethod: o.paymentMethod,
+  };
 }
 
 async function openPortal() {
@@ -142,8 +236,8 @@ onMounted(fetchBillingSummary);
 
 <template>
   <DashboardLayout page-title="Billing">
-    <!-- Not configured -->
-    <div v-if="!billing?.stripeCustomerId" class="billing-placeholder">
+    <!-- Not configured: neither Stripe nor offline invoices turned on -->
+    <div v-if="!billing?.stripeCustomerId && !billing?.showOfflineInvoices" class="billing-placeholder">
       <CreditCard :size="48" class="billing-placeholder__icon" />
       <h2>Billing Not Configured</h2>
       <p>Billing has not been set up for this dashboard yet. Contact your web administrator for assistance.</p>
@@ -167,8 +261,8 @@ onMounted(fetchBillingSummary);
 
     <!-- Billing Content -->
     <div v-else class="billing-grid">
-      <!-- Subscription Card -->
-      <div class="billing-card">
+      <!-- Subscription Card (Stripe only) -->
+      <div v-if="billing?.stripeCustomerId" class="billing-card">
         <div class="billing-card__header">
           <CreditCard :size="20" />
           <h3>Subscription</h3>
@@ -224,7 +318,14 @@ onMounted(fetchBillingSummary);
         <div v-if="pendingCharges.length > 0" class="billing-card__body">
           <div v-for="charge in pendingCharges" :key="charge.id" class="billing-invoice-row">
             <div class="billing-invoice-row__info">
-              <span class="billing-invoice-row__amount">{{ formatCurrency(charge.amount, charge.currency) }}</span>
+              <span class="billing-invoice-row__amount">
+                {{ formatCurrency(charge.amount, charge.currency) }}
+                <span
+                  v-if="charge.source === 'offline'"
+                  class="billing-source-tag"
+                  title="Invoiced outside of Stripe"
+                >Offline</span>
+              </span>
               <span class="billing-invoice-row__desc">{{ charge.description || charge.number || 'Invoice' }}</span>
               <span class="billing-invoice-row__date">
                 {{ charge.dueDate ? `Due ${formatDate(charge.dueDate)}` : formatDate(charge.created) }}
@@ -237,7 +338,7 @@ onMounted(fetchBillingSummary);
               rel="noopener"
               class="billing-btn billing-btn--primary billing-btn--sm"
             >
-              Pay Now
+              {{ charge.source === 'offline' ? 'View PDF' : 'Pay Now' }}
               <ExternalLink :size="14" />
             </a>
           </div>
@@ -258,8 +359,20 @@ onMounted(fetchBillingSummary);
         <div v-if="recentPayments.length > 0" class="billing-card__body">
           <div v-for="payment in recentPayments" :key="payment.id" class="billing-invoice-row">
             <div class="billing-invoice-row__info">
-              <span class="billing-invoice-row__amount">{{ formatCurrency(payment.amount, payment.currency) }}</span>
-              <span class="billing-invoice-row__desc">{{ payment.description || payment.number || 'Payment' }}</span>
+              <span class="billing-invoice-row__amount">
+                {{ formatCurrency(payment.amount, payment.currency) }}
+                <span
+                  v-if="payment.source === 'offline'"
+                  class="billing-source-tag"
+                  title="Invoiced outside of Stripe"
+                >Offline</span>
+              </span>
+              <span class="billing-invoice-row__desc">
+                {{ payment.description || payment.number || 'Payment' }}
+                <span v-if="payment.source === 'offline' && payment.paymentMethod" class="billing-invoice-row__meta">
+                  · paid by {{ payment.paymentMethod }}
+                </span>
+              </span>
               <span class="billing-invoice-row__date">
                 {{ payment.paidAt ? formatDate(payment.paidAt) : formatDate(payment.created) }}
               </span>
@@ -279,7 +392,11 @@ onMounted(fetchBillingSummary);
             </div>
           </div>
 
-          <button class="billing-btn billing-btn--secondary billing-btn--full" @click="openPortal">
+          <button
+            v-if="billing?.stripeCustomerId"
+            class="billing-btn billing-btn--secondary billing-btn--full"
+            @click="openPortal"
+          >
             <ExternalLink :size="16" />
             View All Invoices
           </button>
@@ -290,8 +407,8 @@ onMounted(fetchBillingSummary);
         </div>
       </div>
 
-      <!-- Payment Method Card -->
-      <div class="billing-card">
+      <!-- Payment Method Card (Stripe only) -->
+      <div v-if="billing?.stripeCustomerId" class="billing-card">
         <div class="billing-card__header">
           <CreditCard :size="20" />
           <h3>Payment Method</h3>
@@ -467,6 +584,24 @@ onMounted(fetchBillingSummary);
 .billing-invoice-row__date {
   font-size: 0.75rem;
   color: var(--color-text-secondary);
+}
+
+.billing-invoice-row__meta {
+  color: var(--color-text-secondary);
+}
+
+.billing-source-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  background-color: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
+  border-radius: 999px;
+  vertical-align: middle;
 }
 
 .billing-invoice-row__actions {
